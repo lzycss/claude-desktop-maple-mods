@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+.cache/
+*.bak
+mods/maple-desk/tools/winid
+mods/maple-desk/tools/wintitle

@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# 中文版 ccusage：只看 Claude Code 的日用量。用法：ccusage-zh [天数，默认7]
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+ccusage_bin = (
+    os.environ.get("CCUSAGE_BIN")
+    or shutil.which("ccusage")
+    or ("/opt/homebrew/bin/ccusage" if os.path.exists("/opt/homebrew/bin/ccusage") else None)
+    or ("/usr/local/bin/ccusage" if os.path.exists("/usr/local/bin/ccusage") else None)
+)
+if not ccusage_bin:
+    print("未找到 ccusage 命令，请先安装：npm i -g ccusage", file=sys.stderr)
+    sys.exit(1)
+
+days = int(sys.argv[1]) if len(sys.argv) > 1 else 7
+since = (datetime.date.today() - datetime.timedelta(days=days - 1)).strftime("%Y%m%d")
+out = subprocess.run([ccusage_bin, "claude", "daily", "--since", since, "--json"],
+                     capture_output=True, text=True).stdout
+rows = json.loads(out).get("daily", [])
+
+def w(s):
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+def pad(s, n, right=False):
+    sp = " " * max(0, n - w(s))
+    return sp + s if right else s + sp
+
+def fmt(n):
+    return f"{n/1e6:,.1f}百万" if n >= 1e6 else f"{n/1e3:,.1f}千"
+
+short = {"claude-opus-5-5": "Opus", "claude-sonnet-5-5": "Sonnet", "claude-haiku-5-5": "Haiku", "claude-fable-5-2": "Fable"}
+head = ["日期", "输出", "缓存读取", "总用量", "费用(美元)", "模型"]
+table = []
+for r in rows:
+    models = "、".join(short.get(m, m) for m in r["modelsUsed"])
+    table.append([r["date"], fmt(r["outputTokens"]), fmt(r["cacheReadTokens"]), fmt(r["totalTokens"]),
+                  f"${r['totalCost']:,.2f}", models])
+if not table:
+    print("这段时间没有 Claude Code 用量记录")
+    sys.exit(0)
+total = sum(r["totalCost"] for r in rows)
+widths = [max(w(x[i]) for x in [head] + table) for i in range(len(head))]
+line = lambda cells: "  ".join(pad(c, widths[i], right=(0 < i < 5)) for i, c in enumerate(cells))
+print(f"Claude Code 近 {days} 天用量（按 API 价折算）")
+print(line(head))
+print("-" * (sum(widths) + 2 * (len(head) - 1)))
+for t in table:
+    print(line(t))
+print(f"合计费用：${total:,.2f}")

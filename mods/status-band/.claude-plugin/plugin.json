@@ -1,0 +1,18 @@
+{
+  "name": "status-band",
+  "version": "0.1.0",
+  "description": "提示框上方的中文状态栏：上下文、额度、本会话花费、上一轮用时；任务完成时弹应用内提示",
+  "license": "MIT",
+  "author": {
+    "name": "lzycss"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "enableLiveUsage": {
+      "type": "boolean",
+      "title": "Enable live quota script",
+      "description": "Opt-in: call ~/.claude/scripts/usage-fetch.py when present on macOS.",
+      "default": true
+    }
+  }
+}

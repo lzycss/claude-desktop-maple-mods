@@ -1,0 +1,30 @@
+{
+  "name": "maple-desk",
+  "version": "0.1.0",
+  "description": "小枫叶 · 工作台：对话旁的常驻面板。支持成品自动同步与预览、Obsidian 知识库层级/最近/标签/双链视图、以及待清理文件与断链体检。",
+  "license": "MIT",
+  "author": {
+    "name": "lzycss"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "vaultPath": {
+      "type": "string",
+      "title": "Obsidian Vault Path",
+      "description": "Absolute path to your Obsidian vault directory (auto-detects if you have a single iCloud Obsidian vault).",
+      "default": ""
+    },
+    "vaultName": {
+      "type": "string",
+      "title": "Obsidian Vault Name",
+      "description": "Vault name used in obsidian://open URIs (defaults to the vault folder name).",
+      "default": ""
+    },
+    "privatePrefix": {
+      "type": "string",
+      "title": "Excluded Private Folder(s)",
+      "description": "Comma-separated relative folder prefixes inside the vault to exclude from indexing and preview.",
+      "default": "Private"
+    }
+  }
+}
