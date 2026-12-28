@@ -151,8 +151,7 @@ const SVG_STYLE =
   '.sbd-ring{fill:none;stroke:#8a8a8a;stroke-width:1.1;opacity:.75}' +
   '@media (prefers-color-scheme: dark){.sbd-m{fill:#9b9b9b}.sbd-tg{fill:#e8e8e8}.sbd-ring{stroke:#8f8f8f}}'
 
-export const register: Register = (on, options) => {
-  const liveUsageEnabled = options?.enableLiveUsage !== false
+export const register: Register = (on) => {
   let startedAt = 0
   let tools = 0
   let isRunning = false
@@ -163,17 +162,6 @@ export const register: Register = (on, options) => {
   // 平滑生长：每条进度的“当前显示值”向目标值靠拢，没追上之前节拍不停
   const shown: Record<string, number> = {}
   let isAnimating = true
-  // 直连账号额度接口的读数（精确到小数）；取不到或超过 150 秒没更新就退回引擎读数
-  type Live = { at: number; isApi: boolean; windows: Record<string, { pct: number; resetsAt?: string }> }
-  let live: Live | undefined
-  // 引擎读数的时刻：每次主会话回复后引擎测量一次，谁更新就用谁
-  let engineAt = 0
-  let isFetching = false
-  // 回合结束后立刻补取一次
-  let wantFetch = false
-  // 诊断：最近一次取数失败的原因（成功后清空），显示在状态栏末尾
-  let liveErr = ''
-
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({
@@ -189,37 +177,6 @@ export const register: Register = (on, options) => {
     $.clock.every(TICK_MS, () => {
       void (async () => {
         tickCount += 1
-        // 每 10 秒问一次共享缓存（脚本内最多每 20 秒打一次接口，所有会话共用一份）
-        if (!isFetching && (wantFetch || tickCount % 40 === 1) && !(await read($, isHidden))) {
-          const force = wantFetch
-          wantFetch = false
-          isFetching = true
-          try {
-            const home = (await $.env.get('HOME')) ?? ''
-            const script = `${home}/.claude/scripts/usage-fetch.py`
-            if (!liveUsageEnabled || !(await $.fs.exists(script).catch(() => false))) {
-              isFetching = false
-              return
-            }
-            const r = await $.process.run(['python3', '-I', script, ...(force ? ['--force'] : [])], { timeoutMs: 30000 })
-            const j = r.exitCode === 0 ? JSON.parse(r.stdout.trim().split('\n').pop() ?? '{}') : undefined
-            if (j?.ok) {
-              const windows: Record<string, { pct: number; resetsAt?: string }> = {}
-              for (const k of ['five_hour', 'seven_day']) {
-                if (j[k] && Number.isFinite(j[k].pct)) windows[k] = { pct: j[k].pct, resetsAt: j[k].resets_at }
-              }
-              live = { at: Number.isFinite(j.at) ? j.at : await $.clock.now(), isApi: j.src === 'api', windows }
-              liveErr = ''
-              await update($, frame, (f: number) => (f + 1) % 100000)
-            }
-            else liveErr = r.exitCode !== 0 ? `退出码${r.exitCode} ${(r.stderr || '').slice(0, 60)}` : `脚本:${String(j?.error ?? r.stdout).slice(0, 60)}`
-          } catch (err) {
-            // 取不到就保持旧读数，显示时按过期退回引擎读数
-            liveErr = `异常:${String((err as Error)?.message ?? err).slice(0, 60)}`
-          } finally {
-            isFetching = false
-          }
-        }
         let redraw = isRunning || isAnimating
         if (!redraw && cacheTouchedAt > 0) {
           const left = cacheTouchedAt + cacheTtl - (await $.clock.now())
@@ -256,23 +213,6 @@ export const register: Register = (on, options) => {
 
   // 额度读数一变（整数点移动、窗口出现或消失）就立刻重绘，不等下一个节拍
   on('session.measure', async ($, e, next) => {
-    if (e.rateLimits.length > 0) {
-      engineAt = await $.clock.now()
-      // 把这条最新的引擎读数推进共享缓存，其他会话 10 秒内就能同步
-      const body: Record<string, { pct: number; resets_at?: string }> = {}
-      for (const l of e.rateLimits) {
-        if (l.kind === 'five_hour' || l.kind === 'seven_day') body[l.kind] = { pct: l.percentUsed, resets_at: l.resetsAt }
-      }
-      try {
-        const home = (await $.env.get('HOME')) ?? ''
-        const script = `${home}/.claude/scripts/usage-fetch.py`
-        if (liveUsageEnabled && (await $.fs.exists(script).catch(() => false))) {
-          await $.process.run(['python3', '-I', script, '--push'], { stdin: JSON.stringify(body), timeoutMs: 10000 })
-        }
-      } catch {
-        // 推送失败不影响显示
-      }
-    }
     if (!(await read($, isHidden))) await update($, frame, (f: number) => (f + 1) % 100000)
     return next(e)
   })
@@ -303,7 +243,6 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     isRunning = false
-    wantFetch = true
     const seconds = startedAt > 0 ? Math.round(((await $.clock.now()) - startedAt) / 1000) : 0
     // 缓存命中率 = 缓存读取 ÷（缓存读取 + 缓存写入 + 新输入）；这一轮没有请求时不显示
     let cache: number | undefined
@@ -353,25 +292,7 @@ export const register: Register = (on, options) => {
       meters.push({ label: '', pct: usage.context.percent, detail })
     }
     // 窗口已过重置时刻：读数是上一个窗口的旧值，按 0 显示，等下次回复带来新读数
-    // 真实读数新鲜（150 秒内）就覆盖引擎读数
-    // 两种读数取更新的：接口读数（含其他会话推送）比引擎读数新就用接口的，否则用引擎的
-    // 引擎读数只有整数：接口读数更新，或和引擎读数差不到 1 个点（同一个值的精确版）就用接口的
-    const fresh: Record<string, { pct: number; resetsAt?: string }> = {}
-    if (live && nowMs - live.at < 300_000) {
-      for (const l of usage.rateLimits) {
-        const w = live.windows[l.kind]
-        if (w && (live.at >= engineAt || Math.abs(w.pct - l.percentUsed) < 1)) fresh[l.kind] = w
-      }
-    }
-    const merged = usage.rateLimits.map(l => {
-      const f = fresh[l.kind]
-      return f ? { ...l, percentUsed: f.pct, resetsAt: f.resetsAt ?? l.resetsAt } : l
-    })
-    for (const k of Object.keys(fresh)) {
-      const f = fresh[k]
-      if (f && !merged.some(l => l.kind === k)) merged.push({ kind: k, percentUsed: f.pct, resetsAt: f.resetsAt })
-    }
-    const effective = merged.map(l => {
+    const effective = usage.rateLimits.map(l => {
       const t = l.resetsAt ? Date.parse(l.resetsAt) : NaN
       const isStale = Number.isFinite(t) && t <= nowMs && l.kind !== 'spend_limit'
       return { ...l, percentUsed: isStale ? 0 : l.percentUsed, resetsAt: isStale ? undefined : l.resetsAt }
@@ -382,7 +303,6 @@ export const register: Register = (on, options) => {
       meters.push({
         label: LIMIT_NAMES[limit.kind] ?? limit.kind,
         pct: limit.percentUsed,
-        precise: fresh[limit.kind] !== undefined && live?.isApi === true,
         spent,
         reset: fmtReset(limit.resetsAt, nowMs),
       })
@@ -538,7 +458,6 @@ export const register: Register = (on, options) => {
             <Svg source={svg} alt={alt} width={width} height={BAND_H} />
             <Button key="hide" label="×" plain onPress={() => update($, isHidden, () => true)} />
           </Box>
-          {liveErr ? <Text color="red" dimColor>实时取数失败：{liveErr}</Text> : null}
         </Box>
       )
     }
@@ -603,7 +522,6 @@ export const register: Register = (on, options) => {
           ) : null}
           <Button key="hide" label="×" plain onPress={() => update($, isHidden, () => true)} />
         </Box>
-        {liveErr ? <Text color="red" dimColor>实时取数失败：{liveErr}</Text> : null}
       </Box>
     )
   })

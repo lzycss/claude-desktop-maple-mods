@@ -6,13 +6,5 @@
   "author": {
     "name": "lzycss"
   },
-  "types": "./types/index.d.ts",
-  "userConfig": {
-    "enableLiveUsage": {
-      "type": "boolean",
-      "title": "Enable live quota script",
-      "description": "Opt-in: call ~/.claude/scripts/usage-fetch.py when present on macOS.",
-      "default": true
-    }
-  }
+  "types": "./types/index.d.ts"
 }

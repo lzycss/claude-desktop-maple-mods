@@ -32,7 +32,6 @@
 | [`mods-vendor-fork/savvy-progress`](mods-vendor-fork/savvy-progress) | **进度与螃蟹小队** | 基于 [`johnnyvizz/claude-kit`](https://github.com/johnnyvizz/claude-kit) (MIT) 汉化改造：支持自动跟随主会话 `update_plan`、无规划多工具兜底进度条、中文模型/档位徽章与多色多装扮像素螃蟹分身，`✕` 关闭后下轮新任务自动恢复 |
 | [`scripts/guard-bash.sh`](scripts/guard-bash.sh) | **Bash 安全拦截钩子** | 在 `PreToolUse(Bash)` 阶段以退出码 `2` 实时阻断 `rm -rf /`、`sudo rm`、`git push -f`（放行 `--force-with-lease`）、`mkfs` / `diskutil erase`、`dd` 写盘、`curl \| sh`、`chmod -R 777` 等高危指令并给出明确中文提示 |
 | [`scripts/ccusage-zh`](scripts/ccusage-zh) | **中文用量月报脚本** | 封装开源 `ccusage` CLI，将近 N 天（默认 7 天）每日模型消耗格式化为对齐整齐的中文日报表 |
-| [`scripts/optional/usage-fetch.py`](scripts/optional/usage-fetch.py) | **高精度额度获取（可选）** | 通过 `claude-safe-storage` 辅助获取精确到 0.1% 的 5h/7d 额度缓存，默认**完全可选**，未安装时 `status-band` 自动平滑退回 Claude 引擎自身整数读数 |
 
 ---
 
@@ -113,13 +112,6 @@ chmod +x ~/.claude/scripts/guard-bash.sh ~/.claude/scripts/ccusage-zh
 ```
 
 重启或新开一个 Claude 会话，即可在输入框上方看到 `status-band` 与 `savvy-progress` 进度条，在右侧或面板切换栏打开「小枫叶工作台」，在对话框内直接输入 `/用量 7` 查看消费明细。
-
----
-
-## ⚠️ 可选组件 `usage-fetch.py` 隐私与兼容性声明
-
-- **非必需**：如果你不需要小数点级别（如 `42.6%`）的 5h/7d 实时额度显示，**无需安装** [`scripts/optional/usage-fetch.py`](scripts/optional/usage-fetch.py)，`status-band` 会自动且稳定地展示主引擎返回的整数水位。
-- **工作原理与风险提示**：仅限 macOS 桌面端，该脚本需要用户自主复制至 `~/.claude/scripts/usage-fetch.py`。运行时会调用 `security` 读取 Keychain 中的 `Claude Safe Storage` 来解密客户端本地持久化缓存 `oauth:tokenCacheV2`，随后仅向官方 `api.anthropic.com` 发起额度查询（不写入磁盘、不刷新令牌、不打印敏感凭证）。因其依赖客户端内部缓存格式与未公开统计接口，软件更新后随时可能变化，启用前请知悉并自行评估。
 
 ---
 

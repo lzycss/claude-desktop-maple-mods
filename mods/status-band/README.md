@@ -8,4 +8,3 @@
 - Prompt cache hit rate and expiration countdown timer based on the latest cache read/write timestamps
 - Real-time turn duration and tool call counter with responsive step-down layout across narrow split windows
 - `/status-band` command to toggle visibility and `/用量 [days]` command backed by `ccusage-zh`
-- Optional macOS live 5-hour / 7-day quota sync when `~/.claude/scripts/usage-fetch.py` is installed (controlled via `userConfig.enableLiveUsage`)
